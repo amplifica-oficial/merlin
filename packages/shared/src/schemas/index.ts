@@ -941,6 +941,11 @@ const landingAiMessageSchema = z.object({
 });
 
 export const LandingPageAiSchemas = {
+  formFeedback: z.object({
+    formHtml: z.string().max(20_000),
+    css: z.string().max(20_000).default(''),
+    successMessage: z.string().max(500).default(''),
+  }),
   chat: z.object({
     id: z.string().max(200).optional(),
     messages: z.array(landingAiMessageSchema).min(1).max(60),

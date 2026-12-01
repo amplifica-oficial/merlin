@@ -97,4 +97,6 @@ export interface PublicFormConfig {
 export interface FormSubmitResult {
   success: boolean;
   redirectUrl?: string;
+  /** Present on preview dry-runs so the test page can show the configured message. */
+  successMessage?: string;
 }
