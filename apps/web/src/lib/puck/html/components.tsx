@@ -13,6 +13,7 @@ import {
   type Ref,
 } from 'react';
 
+import {HtmlFormConnectField} from '../../../components/landing-pages/HtmlFormConnectField';
 import {puckImageUrlField} from '../../../components/puck/shared/puckImageUrlField';
 
 import {eventAttributes, joinClass, parseStyle, reactAttributes, safeTag} from './markup';
@@ -58,6 +59,7 @@ export interface HtmlRawProps {
   style: string;
   attributes: HtmlAttribute[];
   html: string;
+  merlinForm?: string;
 }
 
 interface PuckRenderProps {
@@ -305,6 +307,11 @@ export const htmlImageFields: Fields<HtmlImageProps> = {
 export const htmlRawFields: Fields<HtmlRawProps> = {
   ...presentationFields,
   html: {type: 'textarea', label: 'HTML'},
+  merlinForm: {
+    type: 'custom',
+    label: 'Merlin form',
+    render: () => <HtmlFormConnectField />,
+  },
 };
 
 export function HtmlElementRender(props: Omit<HtmlElementProps, 'children'> & {children: SlotComponent}) {

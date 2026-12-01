@@ -1,27 +1,10 @@
 import type {HtmlAttribute, HtmlPageScript, LandingPageSettings, PuckData} from '@merlin/types';
 
+import {detectHtmlForms, type DetectedHtmlForm} from './detect-forms';
+import {OPAQUE_TAGS} from './opaque-tags';
+
 export const HTML_IMPORT_MAX_BYTES = 2 * 1024 * 1024;
 export const HTML_IMPORT_MAX_BLOCKS = 5000;
-
-const OPAQUE_TAGS = new Set([
-  'svg',
-  'iframe',
-  'video',
-  'audio',
-  'canvas',
-  'picture',
-  'table',
-  'form',
-  'input',
-  'select',
-  'textarea',
-  'noscript',
-  'template',
-  'object',
-  'embed',
-  'style',
-  'link',
-]);
 
 const INLINE_TAGS = new Set([
   'a',
@@ -68,6 +51,7 @@ export interface HtmlImportResult {
   data: PuckData;
   settings: LandingPageSettings;
   report: HtmlImportReport;
+  forms: DetectedHtmlForm[];
 }
 
 export interface HtmlImportOptions {
@@ -313,6 +297,7 @@ export function htmlToPuckData(html: string, options: HtmlImportOptions = {}): H
   const document = new DOMParser().parseFromString(html, 'text/html');
   const settings = extractSettings(document, baseUrl);
   const scripts = extractScripts(document);
+  const forms = detectHtmlForms(document);
   const budget: Budget = {count: 0, rawFallbacks: 0, max: options.maxBlocks ?? HTML_IMPORT_MAX_BLOCKS};
   let nextId = 0;
   const id = () => `html-${++nextId}`;
@@ -467,6 +452,7 @@ export function htmlToPuckData(html: string, options: HtmlImportOptions = {}): H
       content,
     },
     settings,
+    forms,
     report: {
       blocks: budget.count,
       rawFallbacks: budget.rawFallbacks,

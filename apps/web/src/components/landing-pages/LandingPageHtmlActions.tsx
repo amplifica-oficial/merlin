@@ -25,8 +25,10 @@ import {DASHBOARD_URI} from '../../lib/constants';
 import {network} from '../../lib/network';
 import {planChatGptOpen} from '../../lib/puck/html/chatgpt';
 import {buildHtmlDocument} from '../../lib/puck/html/document';
+import {puckDataHasMerlinForm} from '../../lib/puck/html/import/attach-form';
 import type {HtmlImportResult} from '../../lib/puck/html/import/html-to-puck';
 
+import {HtmlFormReview, useHtmlFormDrafts} from './HtmlFormReview';
 import {HtmlImportForm} from './HtmlImportForm';
 
 export interface LandingPageHtmlSource {
@@ -42,6 +44,7 @@ export interface LandingPageHtmlSource {
 interface LandingPageHtmlActionsProps {
   page: LandingPageHtmlSource;
   onReimported?: () => void;
+  beforePreview?: () => Promise<void>;
 }
 
 function pageSettings(value: unknown): LandingPageSettings {
@@ -80,17 +83,34 @@ export function downloadLandingHtml(slug: string, html: string) {
   URL.revokeObjectURL(url);
 }
 
-export function LandingPageHtmlActions({page, onReimported}: LandingPageHtmlActionsProps) {
+export function LandingPageHtmlActions({page, onReimported, beforePreview}: LandingPageHtmlActionsProps) {
   const [includeTracking, setIncludeTracking] = useState(true);
   const [reimportOpen, setReimportOpen] = useState(false);
+  const [canTestForm, setCanTestForm] = useState(false);
   const isHtml = page.kind === 'HTML';
 
   const html = () => renderLandingHtml(page, includeTracking);
 
+  const testForm = async () => {
+    try {
+      await beforePreview?.();
+      const preview = await network.fetch<{token: string}>('POST', `/landing-pages/${page.id}/preview-token`);
+      window.open(`${DASHBOARD_URI}/p/preview/${preview.token}`, '_blank', 'noopener,noreferrer');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to open the form preview');
+    }
+  };
+
   return (
     <>
       {isHtml ? (
-        <DropdownMenu>
+        <DropdownMenu
+          onOpenChange={open => {
+            if (open) {
+              setCanTestForm(puckDataHasMerlinForm(page.getData()));
+            }
+          }}
+        >
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm">
               HTML
@@ -122,6 +142,9 @@ export function LandingPageHtmlActions({page, onReimported}: LandingPageHtmlActi
               Download .html
             </DropdownMenuItem>
             <DropdownMenuSeparator />
+            {canTestForm ? (
+              <DropdownMenuItem onSelect={() => void testForm()}>Testar formulário</DropdownMenuItem>
+            ) : null}
             <DropdownMenuItem onSelect={() => setReimportOpen(true)}>Reimport HTML</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -150,6 +173,7 @@ function ReimportHtmlDialog({
   const [updateSeo, setUpdateSeo] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const htmlForms = useHtmlFormDrafts(result, page.name);
 
   const replace = async () => {
     if (!result) {
@@ -157,8 +181,12 @@ function ReimportHtmlDialog({
     }
     try {
       setSaving(true);
+      const bound = await htmlForms.bind();
+      if (bound?.warning) {
+        toast.message(bound.warning);
+      }
       const payload = LandingPageSchemas.replaceHtml.parse({
-        data: result.data,
+        data: bound?.data ?? result.data,
         ...(updateSeo ? {settings: result.settings} : {}),
       });
       await network.fetch<unknown, typeof LandingPageSchemas.replaceHtml>(
@@ -172,7 +200,12 @@ function ReimportHtmlDialog({
       setUpdateSeo(false);
       onReimported?.();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to import HTML');
+      const message = error instanceof Error ? error.message : 'Failed to import HTML';
+      toast.error(
+        htmlForms.drafts.some(draft => draft.mode === 'create')
+          ? `${message} Se o formulário já foi criado, a próxima tentativa reutiliza o mesmo.`
+          : message,
+      );
     } finally {
       setSaving(false);
     }
@@ -195,6 +228,12 @@ function ReimportHtmlDialog({
             <DialogTitle>Reimport HTML</DialogTitle>
           </DialogHeader>
           <HtmlImportForm onChange={setResult} />
+          <HtmlFormReview
+            detected={htmlForms.detected}
+            drafts={htmlForms.drafts}
+            onChange={htmlForms.setDrafts}
+            progress={saving ? htmlForms.progress : null}
+          />
           <div className="flex items-center gap-2">
             <Checkbox
               id={`update-seo-${page.id}`}

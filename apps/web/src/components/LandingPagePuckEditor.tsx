@@ -97,8 +97,10 @@ export default function LandingPagePuckEditor({landingPageId}: LandingPagePuckEd
         dataRef.current = normalizeData(updated.data, updated.kind ?? page?.kind ?? 'PUCK');
         setPage(current => (current ? {...current, ...updated, settings: current.settings} : updated));
         toast.success(publish ? 'Landing page published' : 'Landing page saved');
+        return true;
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'Failed to save landing page');
+        return false;
       } finally {
         setSaving(false);
       }
@@ -215,6 +217,12 @@ export default function LandingPagePuckEditor({landingPageId}: LandingPagePuckEd
               published: page.published,
               settings: page.settings,
               getData: () => dataRef.current as unknown as PuckData,
+            }}
+            beforePreview={async () => {
+              const saved = await save(dataRef.current);
+              if (!saved) {
+                throw new Error('Save the page before testing the form');
+              }
             }}
             onReimported={() => {
               setEditorKey(key => key + 1);

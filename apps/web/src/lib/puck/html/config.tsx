@@ -120,7 +120,7 @@ export const htmlPuckConfig: Config<HtmlPageComponents> = {
     },
     HtmlRaw: {
       label: 'HTML raw',
-      defaultProps: {tag: 'div', className: '', style: '', attributes: [], html: ''},
+      defaultProps: {tag: 'div', className: '', style: '', attributes: [], html: '', merlinForm: ''},
       fields: htmlRawFields,
       render: HtmlRawRender,
     },

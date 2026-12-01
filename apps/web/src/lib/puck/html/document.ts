@@ -1,5 +1,9 @@
 import type {LandingPageSettings, PuckData} from '@merlin/types';
 
+import {API_URI} from '../../constants';
+
+import {merlinFormRuntimeScript} from './form-runtime';
+import {puckDataHasMerlinForm} from './import/attach-form';
 import {escapeAttr, escapeHtml, openTag, readHtmlRoot, safeTag} from './markup';
 import {serializeHtmlContent} from './serialize';
 
@@ -9,6 +13,8 @@ export interface BuildHtmlDocumentInput {
   pageUrl: string;
   name: string;
   includeTracking?: boolean;
+  previewToken?: string;
+  robotsNoindex?: boolean;
 }
 
 function safeId(value: string | undefined, pattern: RegExp): string | undefined {
@@ -18,7 +24,13 @@ function safeId(value: string | undefined, pattern: RegExp): string | undefined 
   return value;
 }
 
-function seoHead(settings: LandingPageSettings, pageUrl: string, name: string, includeTracking: boolean): string {
+function seoHead(
+  settings: LandingPageSettings,
+  pageUrl: string,
+  name: string,
+  includeTracking: boolean,
+  robotsNoindex: boolean,
+): string {
   const pageTitle = settings.title || name;
   const pageDescription = settings.description;
   const ogTitle = settings.ogTitle || pageTitle;
@@ -27,6 +39,7 @@ function seoHead(settings: LandingPageSettings, pageUrl: string, name: string, i
   const twitterCard = settings.twitterCard || (settings.ogImageUrl ? 'summary_large_image' : 'summary');
 
   const tags = [
+    robotsNoindex ? '<meta name="robots" content="noindex">' : '',
     `<title>${escapeHtml(pageTitle)}</title>`,
     pageDescription ? `<meta name="description" content="${escapeAttr(pageDescription)}">` : '',
     canonicalUrl ? `<link rel="canonical" href="${escapeAttr(canonicalUrl)}">` : '',
@@ -109,6 +122,8 @@ export function buildHtmlDocument({
   pageUrl,
   name,
   includeTracking = true,
+  previewToken,
+  robotsNoindex = false,
 }: BuildHtmlDocumentInput): string {
   const root = readHtmlRoot(data);
   const tracking = includeTracking ? trackingBody(settings) : {start: '', end: ''};
@@ -120,9 +135,12 @@ export function buildHtmlDocument({
     .filter(script => script.placement === 'body')
     .map(scriptTag)
     .join('');
+  const formRuntime = puckDataHasMerlinForm(data)
+    ? `<script>${merlinFormRuntimeScript({apiUri: API_URI, previewToken})}</script>`
+    : '';
   const htmlOpen = elementOpen('html', root.htmlAttributes);
   const bodyOpen = elementOpen('body', root.bodyAttributes);
-  const bodyInner = `${tracking.start}${serializeHtmlContent(data)}${tracking.end}${bodyScripts}`;
+  const bodyInner = `${tracking.start}${serializeHtmlContent(data)}${tracking.end}${formRuntime}${bodyScripts}`;
 
-  return `<!doctype html>${htmlOpen}<head><meta charset="utf-8">${seoHead(settings, pageUrl, name, includeTracking)}${root.headHtml}${headScripts}${includeTracking ? trackingHead(settings) : ''}</head>${bodyOpen}${bodyInner}</body></html>`;
+  return `<!doctype html>${htmlOpen}<head><meta charset="utf-8">${seoHead(settings, pageUrl, name, includeTracking, robotsNoindex)}${root.headHtml}${headScripts}${includeTracking ? trackingHead(settings) : ''}</head>${bodyOpen}${bodyInner}</body></html>`;
 }
