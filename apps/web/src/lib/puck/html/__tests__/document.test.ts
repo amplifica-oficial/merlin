@@ -105,6 +105,7 @@ describe('planChatGptOpen', () => {
     expect(plan.url.startsWith('https://chatgpt.com/?q=')).toBe(true);
     expect(plan.url.length).toBeLessThanOrEqual(8000);
     expect(decodeURIComponent(plan.url)).toContain('<p>Hi</p>');
+    expect(decodeURIComponent(plan.url)).toContain('data-merlin-form');
   });
 
   it('falls back to the clipboard when the encoded url is too long', () => {

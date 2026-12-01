@@ -28,6 +28,7 @@ import useSWR from 'swr';
 import {DashboardLayout} from '../../components/DashboardLayout';
 import {isLandingPageSlugReady, LandingPageSlugField} from '../../components/landing-pages/LandingPageSlugField';
 import {HtmlImportForm} from '../../components/landing-pages/HtmlImportForm';
+import {HtmlFormReview, useHtmlFormDrafts} from '../../components/landing-pages/HtmlFormReview';
 import {LandingPageHtmlActions} from '../../components/landing-pages/LandingPageHtmlActions';
 import {LandingPageTemplatePicker} from '../../components/landing-pages/LandingPageTemplatePicker';
 import {DASHBOARD_URI} from '../../lib/constants';
@@ -58,6 +59,7 @@ export default function LandingPagesPage() {
   const [createMode, setCreateMode] = useState<'template' | 'html'>('template');
   const [htmlImport, setHtmlImport] = useState<HtmlImportResult | null>(null);
   const [creating, setCreating] = useState(false);
+  const htmlForms = useHtmlFormDrafts(htmlImport, createName);
 
   const filteredPages = useMemo(() => {
     if (!pages || !searchInput.trim()) return pages;
@@ -113,10 +115,18 @@ export default function LandingPagesPage() {
     try {
       setCreating(true);
       const template = LANDING_PAGE_TEMPLATES.find(t => t.id === createTemplate);
+      let htmlData = htmlImport?.data ?? EMPTY_PUCK_DATA;
+      if (createMode === 'html') {
+        const bound = await htmlForms.bind();
+        if (bound?.warning) {
+          toast.message(bound.warning);
+        }
+        htmlData = bound?.data ?? htmlData;
+      }
       const payload = LandingPageSchemas.create.parse({
         name,
         slug: createSlug,
-        data: createMode === 'html' ? (htmlImport?.data ?? EMPTY_PUCK_DATA) : (template?.data ?? EMPTY_PUCK_DATA),
+        data: createMode === 'html' ? htmlData : (template?.data ?? EMPTY_PUCK_DATA),
         settings: createMode === 'html' ? (htmlImport?.settings ?? {}) : {},
         published: false,
         kind: createMode === 'html' ? 'HTML' : 'PUCK',
@@ -131,7 +141,11 @@ export default function LandingPagesPage() {
       resetCreateDialog();
       void router.push(`/landing-pages/edit/${page.id}`);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to create landing page');
+      const message = error instanceof Error ? error.message : 'Failed to create landing page';
+      const reused = htmlForms.drafts.some(draft => draft.mode === 'create');
+      toast.error(
+        reused ? `${message} Se o formulário já foi criado, a próxima tentativa reutiliza o mesmo.` : message,
+      );
     } finally {
       setCreating(false);
     }
@@ -292,6 +306,14 @@ export default function LandingPagesPage() {
             ) : (
               <HtmlImportForm onChange={setHtmlImport} />
             )}
+            {createMode === 'html' ? (
+              <HtmlFormReview
+                detected={htmlForms.detected}
+                drafts={htmlForms.drafts}
+                onChange={htmlForms.setDrafts}
+                progress={creating ? htmlForms.progress : null}
+              />
+            ) : null}
             <div className="space-y-2">
               <Label htmlFor="landing-page-name">Name</Label>
               <Input

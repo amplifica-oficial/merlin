@@ -1,0 +1,20 @@
+/** Tags stored as a single HtmlRaw block. Their inner markup is not split into blocks. */
+export const OPAQUE_TAGS = new Set([
+  'svg',
+  'iframe',
+  'video',
+  'audio',
+  'canvas',
+  'picture',
+  'table',
+  'form',
+  'input',
+  'select',
+  'textarea',
+  'noscript',
+  'template',
+  'object',
+  'embed',
+  'style',
+  'link',
+]);

@@ -46,7 +46,9 @@ export class Forms {
       return res.status(400).json({error: 'Form public ID is required'});
     }
 
-    const result = await FormService.submit(publicId, req.body, getClientIp(req));
+    const previewHeader = req.get('x-merlin-preview');
+    const previewToken = previewHeader?.trim() || undefined;
+    const result = await FormService.submit(publicId, req.body, getClientIp(req), previewToken);
     return res.status(200).json(result);
   }
 

@@ -222,8 +222,13 @@ export class FormService {
     publicId: string,
     body: unknown,
     clientIp: string,
+    previewToken?: string,
   ): Promise<FormSubmitResult> {
     const parsed = FormSchemas.submit.parse(body);
+
+    if (previewToken) {
+      return this.previewSubmit(publicId, previewToken, parsed);
+    }
 
     // Honeypot: bots fill hidden field — silently accept without processing
     if (parsed.hp) {
@@ -309,6 +314,49 @@ export class FormService {
     return {
       success: true,
       redirectUrl: settings.redirectUrl,
+    };
+  }
+
+  private static async previewSubmit(
+    publicId: string,
+    token: string,
+    parsed: {email: string; data?: Record<string, string | number | boolean>},
+  ): Promise<FormSubmitResult> {
+    const raw = await redis.get(Keys.LandingPage.preview(token));
+    if (!raw) {
+      throw new HttpException(403, 'Preview token is invalid or expired');
+    }
+
+    let formPublicIds: string[] = [];
+    try {
+      const stored = JSON.parse(raw) as {formPublicIds?: unknown};
+      if (Array.isArray(stored.formPublicIds)) {
+        formPublicIds = stored.formPublicIds.filter((id): id is string => typeof id === 'string');
+      }
+    } catch {
+      throw new HttpException(403, 'Preview token is invalid or expired');
+    }
+
+    if (!formPublicIds.includes(publicId)) {
+      throw new HttpException(403, 'This preview cannot submit this form');
+    }
+
+    const form = await prisma.form.findFirst({
+      where: {publicId, enabled: true},
+      include: {project: {select: {disabled: true}}},
+    });
+    if (!form || form.project.disabled) {
+      throw new HttpException(404, 'Form not found');
+    }
+
+    const settings = fromPrismaJson<FormSettings>(form.settings);
+    const fields = fromPrismaJson<FormField[]>(form.fields);
+    this.validateSubmitFields(fields, parsed.data ?? {});
+
+    return {
+      success: true,
+      redirectUrl: settings.redirectUrl,
+      successMessage: settings.successMessage,
     };
   }
 
