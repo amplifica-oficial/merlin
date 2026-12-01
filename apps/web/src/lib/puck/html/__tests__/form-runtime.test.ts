@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
+import {FORM_REDIRECT_COUNTDOWN_SECONDS} from '../../../../components/formPreviewShared';
 import {merlinFormRuntimeScript} from '../form-runtime';
 
 const FORM = `<form data-merlin-form="frm_1">
@@ -34,6 +35,7 @@ function submitForm() {
 describe('merlinFormRuntimeScript', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.useRealTimers();
     document.body.innerHTML = '';
   });
 
@@ -81,7 +83,8 @@ describe('merlinFormRuntimeScript', () => {
     expect((document.querySelector('[data-merlin-error]') as HTMLElement).hidden).toBe(false);
   });
 
-  it('redirects when the form is configured with a URL', async () => {
+  it('shows the success message and redirects after the countdown', async () => {
+    vi.useFakeTimers();
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => ({
@@ -90,8 +93,17 @@ describe('merlinFormRuntimeScript', () => {
       })),
     );
     install();
+    const button = document.querySelector('[type="submit"]') as HTMLButtonElement;
     submitForm();
-    await vi.waitFor(() => expect(window.location.href).toBe('https://example.com/obrigado'));
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-merlin-success]')?.hasAttribute('hidden')).toBe(false),
+    );
+
+    expect(window.location.href).not.toBe('https://example.com/obrigado');
+    expect(button.disabled).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(FORM_REDIRECT_COUNTDOWN_SECONDS * 1000);
+    expect(window.location.href).toBe('https://example.com/obrigado');
   });
 
   it('fills sample values and sends the preview header', async () => {

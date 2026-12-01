@@ -1,3 +1,5 @@
+import {FORM_REDIRECT_COUNTDOWN_SECONDS} from '../../../components/formPreviewShared';
+
 export interface MerlinFormRuntimeOptions {
   apiUri: string;
   previewToken?: string;
@@ -10,7 +12,8 @@ export interface MerlinFormRuntimeOptions {
 export function merlinFormRuntimeScript({apiUri, previewToken}: MerlinFormRuntimeOptions): string {
   const api = JSON.stringify(apiUri.replace(/\/$/, ''));
   const preview = JSON.stringify(previewToken ?? '');
-  return `(function(API,PREVIEW){
+  const redirectDelay = FORM_REDIRECT_COUNTDOWN_SECONDS * 1000;
+  return `(function(API,PREVIEW,REDIRECT_DELAY){
 function emailControl(form){
   return form.querySelector('[data-merlin-field="email"]')||form.querySelector('[name="email"]');
 }
@@ -107,6 +110,7 @@ function onSubmit(event){
   var headers={'Content-Type':'application/json'};
   if(PREVIEW)headers['X-Merlin-Preview']=PREVIEW;
   var body=payload(form);
+  var redirecting=false;
   fetch(API+'/forms/public/'+encodeURIComponent(form.getAttribute('data-merlin-form'))+'/submit',{
     method:'POST',headers:headers,body:JSON.stringify(body)
   }).then(function(response){
@@ -119,15 +123,21 @@ function onSubmit(event){
       show(form,'error',message);
       return;
     }
-    if(result.json&&result.json.redirectUrl){
-      window.location.href=result.json.redirectUrl;
+    var url=result.json&&result.json.redirectUrl;
+    if(url&&!form.querySelector('[data-merlin-success]')){
+      window.location.href=url;
       return;
     }
     hideFields(form);
     show(form,'success');
+    if(url){
+      redirecting=true;
+      window.setTimeout(function(){window.location.href=url;},REDIRECT_DELAY);
+    }
   }).catch(function(){
     show(form,'error','Não foi possível enviar o formulário.');
   }).then(function(){
+    if(redirecting)return;
     form.removeAttribute('data-merlin-pending');
     if(button)button.disabled=false;
   });
@@ -160,5 +170,5 @@ function boot(){
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);
 else boot();
-})(${api},${preview});`;
+})(${api},${preview},${redirectDelay});`;
 }
