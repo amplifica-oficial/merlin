@@ -36,6 +36,7 @@ describe('merlinFormRuntimeScript', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.useRealTimers();
+    window.location.href = 'http://localhost/';
     document.body.innerHTML = '';
   });
 
@@ -101,6 +102,36 @@ describe('merlinFormRuntimeScript', () => {
 
     expect(window.location.href).not.toBe('https://example.com/obrigado');
     expect(button.disabled).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(FORM_REDIRECT_COUNTDOWN_SECONDS * 1000);
+    expect(window.location.href).toBe('https://example.com/obrigado');
+  });
+
+  it('shows a success message that the page CSS keeps hidden', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({success: true, redirectUrl: 'https://example.com/obrigado'}),
+      })),
+    );
+    installHtml(`<style>.lp-form-feedback { display: none; }</style>
+      <form data-merlin-form="frm_1">
+        <div class="lp-field">
+          <input data-merlin-field="email" name="email" value="a@b.co">
+        </div>
+        <div data-merlin-success hidden class="lp-form-feedback">Obrigado! O arquivo começará a ser baixado em breve.</div>
+        <button type="submit">Enviar</button>
+      </form>`);
+    window.location.href = 'http://localhost/';
+    submitForm();
+    const success = document.querySelector('[data-merlin-success]') as HTMLElement;
+    await vi.waitFor(() => expect(success.style.display).toBe('block'));
+
+    expect(success.textContent).toBe('Obrigado! O arquivo começará a ser baixado em breve.');
+    expect((document.querySelector('.lp-field') as HTMLElement).hidden).toBe(true);
+    expect(window.location.href).not.toBe('https://example.com/obrigado');
 
     await vi.advanceTimersByTimeAsync(FORM_REDIRECT_COUNTDOWN_SECONDS * 1000);
     expect(window.location.href).toBe('https://example.com/obrigado');

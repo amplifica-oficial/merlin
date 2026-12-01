@@ -80,6 +80,7 @@ function show(form,name,text){
   if(text)el.textContent=text;
   el.hidden=false;
   el.removeAttribute('hidden');
+  el.style.display='block';
 }
 function payload(form){
   var emailEl=emailControl(form);
