@@ -9,6 +9,7 @@ import {redis} from '../database/redis.js';
 import {ErrorCode, HttpException, NotAllowed, RateLimitError} from '../exceptions/index.js';
 import {requireAuth, requireEmailVerified} from '../middleware/auth.js';
 import {Keys} from '../services/keys.js';
+import {generateFormFeedback} from '../services/HtmlFormFeedbackService.js';
 import {isLandingAiEnabled, LANDING_AI_MAX_BODY_CHARS, LandingPageAiService} from '../services/LandingPageAiService.js';
 import {LandingPageService} from '../services/LandingPageService.js';
 import {CatchAsync} from '../utils/asyncHandler.js';
@@ -169,6 +170,59 @@ export class LandingPages {
     });
 
     return res.status(201).json(page);
+  }
+
+  /**
+   * POST /landing-pages/ai/form-feedback
+   * Ask the model for success and error snippets that match the imported form.
+   */
+  @Post('ai/form-feedback')
+  @Middleware([requireAuth, requireEmailVerified])
+  @CatchAsync
+  public async formFeedback(req: Request, res: Response, _next: NextFunction) {
+    const auth = res.locals.auth;
+    assertLandingAiUser(auth);
+    await consumeLandingAiRateLimit(Keys.LandingPage.aiFormFeedbackRateLimit(auth.userId));
+
+    const data = LandingPageAiSchemas.formFeedback.parse(req.body);
+    const feedback = await generateFormFeedback({
+      formHtml: data.formHtml,
+      css: data.css,
+      successMessage: data.successMessage,
+    });
+    return res.status(200).json(feedback);
+  }
+
+  /**
+   * GET /landing-pages/preview/:token
+   * PUBLIC: unpublished page for a short-lived preview token.
+   */
+  @Get('preview/:token')
+  @CatchAsync
+  public async getPreview(req: Request, res: Response, _next: NextFunction) {
+    const token = req.params.token;
+    if (!token) {
+      return res.status(400).json({error: 'Preview token is required'});
+    }
+    const config = await LandingPageService.getPreviewConfig(token);
+    return res.status(200).json(config);
+  }
+
+  /**
+   * POST /landing-pages/:id/preview-token
+   * Create a one-hour preview link for an unpublished HTML page.
+   */
+  @Post(':id/preview-token')
+  @Middleware([requireAuth, requireEmailVerified])
+  @CatchAsync
+  public async createPreviewToken(req: Request, res: Response, _next: NextFunction) {
+    const auth = res.locals.auth;
+    const landingPageId = req.params.id;
+    if (!landingPageId) {
+      return res.status(400).json({error: 'Landing page ID is required'});
+    }
+    const token = await LandingPageService.createPreviewToken(auth.projectId!, landingPageId);
+    return res.status(201).json(token);
   }
 
   /**

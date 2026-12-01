@@ -17,6 +17,37 @@ export type LandingPageSlugAvailability = {
   reason?: LandingPageSlugReason;
 };
 
+function collectMerlinFormIds(value: unknown, ids: Set<string> = new Set()): string[] {
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      collectMerlinFormIds(item, ids);
+    }
+    return [...ids];
+  }
+  if (!value || typeof value !== 'object') {
+    return [...ids];
+  }
+
+  const record = value as Record<string, unknown>;
+  if (Array.isArray(record.attributes)) {
+    for (const attribute of record.attributes) {
+      if (!attribute || typeof attribute !== 'object') {
+        continue;
+      }
+      const name = 'name' in attribute ? attribute.name : undefined;
+      const attrValue = 'value' in attribute ? attribute.value : undefined;
+      if (name === 'data-merlin-form' && typeof attrValue === 'string' && attrValue) {
+        ids.add(attrValue);
+      }
+    }
+  }
+
+  for (const child of Object.values(record)) {
+    collectMerlinFormIds(child, ids);
+  }
+  return [...ids];
+}
+
 function mergeEmptySettings(current: LandingPageSettings, incoming: LandingPageSettings): LandingPageSettings {
   const next: LandingPageSettings = {...current};
 
@@ -181,6 +212,60 @@ export class LandingPageService {
       () => this.fetchPublicConfig(identifier),
       TEN_MINUTES_IN_SECONDS,
     );
+  }
+
+  public static async createPreviewToken(
+    projectId: string,
+    landingPageId: string,
+  ): Promise<{token: string}> {
+    const page = await this.get(projectId, landingPageId);
+    const token = randomUUID();
+    const formPublicIds = collectMerlinFormIds(fromPrismaJson<PuckData>(page.data));
+    await redis.set(
+      Keys.LandingPage.preview(token),
+      JSON.stringify({landingPageId: page.id, formPublicIds}),
+      'EX',
+      60 * 60,
+    );
+    return {token};
+  }
+
+  public static async getPreviewConfig(token: string): Promise<PublicLandingPageConfig> {
+    const raw = await redis.get(Keys.LandingPage.preview(token));
+    if (!raw) {
+      throw new HttpException(404, 'Preview not found');
+    }
+
+    let landingPageId = '';
+    try {
+      const stored = JSON.parse(raw) as {landingPageId?: unknown};
+      landingPageId = typeof stored.landingPageId === 'string' ? stored.landingPageId : '';
+    } catch {
+      throw new HttpException(404, 'Preview not found');
+    }
+
+    if (!landingPageId) {
+      throw new HttpException(404, 'Preview not found');
+    }
+
+    const page = await prisma.landingPage.findFirst({
+      where: {id: landingPageId},
+      include: {project: {select: {disabled: true}}},
+    });
+
+    if (!page || page.project.disabled) {
+      throw new HttpException(404, 'Landing page not found');
+    }
+
+    const settings = fromPrismaJson<LandingPageSettings>(page.settings);
+    return {
+      publicId: page.publicId,
+      slug: page.slug,
+      name: page.name,
+      kind: page.kind,
+      data: fromPrismaJson<PuckData>(page.data),
+      settings: this.pickPublicSettings(settings),
+    };
   }
 
   public static async isSlugAvailable(slug: string, excludeId?: string): Promise<LandingPageSlugAvailability> {

@@ -122,5 +122,11 @@ export const Keys = {
     aiChatUserRateLimit(userId: string): string {
       return `landing_page:ai_chat_user_rl:${userId}`;
     },
+    aiFormFeedbackRateLimit(userId: string): string {
+      return `landing_page:ai_form_feedback_rl:${userId}`;
+    },
+    preview(token: string): string {
+      return `landing_page:preview:${token}`;
+    },
   },
 } as const;

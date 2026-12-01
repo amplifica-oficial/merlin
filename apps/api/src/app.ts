@@ -114,7 +114,7 @@ const server = new (class extends Server {
         res.set({
           'Access-Control-Allow-Origin': '*',
           'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+          'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Merlin-Preview',
         });
         // Handle preflight
         if (req.method === 'OPTIONS') {
