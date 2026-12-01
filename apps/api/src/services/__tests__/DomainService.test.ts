@@ -147,6 +147,29 @@ describe('DomainService', () => {
       );
     });
 
+    it('should allow a verified domain that is also registered on another project', async () => {
+      const {project: project1} = await factories.createUserWithProject();
+      const {project: project2} = await factories.createUserWithProject();
+
+      const domain1 = await DomainService.addDomain(project1.id, 'shared.com');
+      const domain2 = await DomainService.addDomain(project2.id, 'shared.com');
+      await prisma.domain.update({
+        where: {id: domain1.id},
+        data: {verified: true},
+      });
+      await prisma.domain.update({
+        where: {id: domain2.id},
+        data: {verified: true},
+      });
+
+      const result = await DomainService.verifyEmailDomain('sender@shared.com', project2.id);
+
+      expect(result.id).toBe(domain2.id);
+      expect(result.domain).toBe('shared.com');
+      expect(result.verified).toBe(true);
+      expect(result.projectId).toBe(project2.id);
+    });
+
     it('should throw error when domain is not verified', async () => {
       const {project} = await factories.createUserWithProject();
 

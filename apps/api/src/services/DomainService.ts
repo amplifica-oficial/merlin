@@ -363,25 +363,30 @@ export class DomainService {
 
     const domainName = emailParts[1];
 
-    // Find domain in database
+    // Prefer this project's record. The same domain name can exist on another
+    // project (ALLOW_SHARED_DOMAINS), and findFirst by name alone may return that row.
     const domain = await prisma.domain.findFirst({
       where: {
         domain: domainName,
+        projectId,
       },
     });
 
     if (!domain) {
+      const domainOnAnotherProject = await prisma.domain.findFirst({
+        where: {domain: domainName},
+      });
+
+      if (domainOnAnotherProject) {
+        throw new HttpException(
+          403,
+          `Domain "${domainName}" belongs to a different project. You cannot use this domain.`,
+        );
+      }
+
       throw new HttpException(
         403,
         `Domain "${domainName}" is not registered. Please add and verify this domain in your project settings.`,
-      );
-    }
-
-    // Verify domain belongs to the project
-    if (domain.projectId !== projectId) {
-      throw new HttpException(
-        403,
-        `Domain "${domainName}" belongs to a different project. You cannot use this domain.`,
       );
     }
 
